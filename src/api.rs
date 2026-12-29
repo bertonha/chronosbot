@@ -1,13 +1,11 @@
 use actix_web::web::Json;
 use actix_web::{Responder, get, post};
-use chrono::{DateTime, Utc};
-use chrono_tz::America::Sao_Paulo;
-use chrono_tz::{CET, Tz};
+use jiff::Timestamp;
 
 use crate::command::{convert_from_input_or_default_timezones, process_input};
 use crate::telegram::{InlineQueryResult, RequestType, TelegramRequest, TelegramResponse};
 
-const DEFAULT_INLINE_TIMEZONES: [Tz; 2] = [CET, Sao_Paulo];
+const DEFAULT_INLINE_TIMEZONES: [&str; 2] = ["CET", "BRT"];
 
 #[get("/")]
 pub async fn welcome() -> impl Responder {
@@ -16,10 +14,10 @@ pub async fn welcome() -> impl Responder {
 
 #[post("/")]
 pub async fn receive_message(Json(payload): Json<TelegramRequest>) -> impl Responder {
-    Json(handle_update(payload, Utc::now()))
+    Json(handle_update(payload, Timestamp::now()))
 }
 
-pub fn handle_update(payload: TelegramRequest, now: DateTime<Utc>) -> Option<TelegramResponse> {
+pub fn handle_update(payload: TelegramRequest, now: Timestamp) -> Option<TelegramResponse> {
     match RequestType::from_request(payload) {
         RequestType::Message(message) => {
             if message.is_from_bot() {

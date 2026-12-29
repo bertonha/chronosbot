@@ -1,12 +1,11 @@
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
 use itertools::Itertools;
+use jiff::Timestamp;
 
 use crate::converter::Converter;
 use crate::error::BotError;
 use crate::time;
 
-pub fn process_input(text: &str, now: DateTime<Utc>) -> String {
+pub fn process_input(text: &str, now: Timestamp) -> String {
     let (command, rest) = text.split_once(' ').unwrap_or((text, ""));
     match command {
         "/start" => command_start(),
@@ -16,7 +15,7 @@ pub fn process_input(text: &str, now: DateTime<Utc>) -> String {
     }
 }
 
-fn normal_message(src_text: &str, now: DateTime<Utc>) -> String {
+fn normal_message(src_text: &str, now: Timestamp) -> String {
     command_convert(src_text, now)
         .or_else(|_| command_now(src_text, now))
         .unwrap_or_else(|_| invalid_command())
@@ -24,11 +23,17 @@ fn normal_message(src_text: &str, now: DateTime<Utc>) -> String {
 
 pub fn convert_from_input_or_default_timezones(
     src_text: &str,
-    default_timezones: &[Tz],
+    default_timezones: &[&str],
 ) -> Result<Converter, BotError> {
     let converter = match time::parse_time(src_text) {
-        Ok(time) => Converter::new(Some(time), default_timezones.to_vec()),
-        Err(_) => Converter::try_from(src_text)?,
+        Ok(time) => {
+            let timezones = default_timezones
+                .iter()
+                .map(|tz| time::parse_tz(tz))
+                .collect::<Result<_, _>>()?;
+            Converter::new(Some(time), timezones)
+        }
+        Err(_) => src_text.parse()?,
     };
     Ok(converter)
 }
@@ -52,15 +57,16 @@ fn command_start() -> String {
     format!("Welcome!\n\n{}", command_list())
 }
 
-fn command_now(timezone: &str, now: DateTime<Utc>) -> Result<String, BotError> {
+fn command_now(timezone: &str, now: Timestamp) -> Result<String, BotError> {
     let ret = Converter::try_from_only_timezones(timezone)?
         .now_in_timezones(now)
         .join(" - ");
     Ok(ret)
 }
 
-fn command_convert(input: &str, now: DateTime<Utc>) -> Result<String, BotError> {
-    let ret = Converter::try_from(input)?
+fn command_convert(input: &str, now: Timestamp) -> Result<String, BotError> {
+    let ret = input
+        .parse::<Converter>()?
         .convert_time_between_timezones(now)?
         .into_iter()
         .next()
@@ -75,14 +81,14 @@ fn convert_error(error: &BotError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{NaiveTime, TimeZone};
+    use jiff::civil::time;
 
-    fn winter_now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 1, 15, 12, 0, 0).unwrap()
+    fn winter_now() -> Timestamp {
+        "2026-01-15T12:00:00Z".parse().unwrap()
     }
 
-    fn summer_now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 7, 15, 12, 0, 0).unwrap()
+    fn summer_now() -> Timestamp {
+        "2026-07-15T12:00:00Z".parse().unwrap()
     }
 
     #[test]
@@ -127,13 +133,13 @@ mod tests {
     #[test]
     fn test_convert_time_nonexistent() {
         // CET skips 02:00-03:00 on 2026-03-29 (spring forward).
-        let now = Utc.with_ymd_and_hms(2026, 3, 29, 12, 0, 0).unwrap();
+        let now = "2026-03-29T12:00:00Z".parse().unwrap();
         let result = command_convert("2:30 CET BRT", now);
         assert_eq!(
             result,
             Err(BotError::NonexistentTime {
-                time: NaiveTime::from_hms_opt(2, 30, 0).unwrap(),
-                tz: Tz::CET,
+                time: time(2, 30, 0, 0),
+                tz: "CET".to_string(),
             })
         );
     }

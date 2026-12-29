@@ -7,9 +7,9 @@ edition = "2024"
 
 [dependencies]
 actix-web = "4"
-chrono = "0.4"
-chrono-tz = { version = "0.10", features = ["case-insensitive"] }
 itertools = "0.16"
+# Always use the bundled tzdb: the runtime image has no system tzdata.
+jiff = { version = "1.1", default-features = false, features = ["std", "perf-inline", "tz-fat", "tzdb-bundle-always"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2"
